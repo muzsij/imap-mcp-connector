@@ -130,4 +130,33 @@ describe('sendEmail', () => {
     await expect(sendEmail(deps, user, { to: ['b@y.org'], body: 'x' })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
     expect(sendsSince(db, user.id, 0).count).toBe(0);
   });
+
+  it('requires a body or html', async () => {
+    const { db, user, deps } = setup();
+    await expect(sendEmail(deps, user, { to: ['b@y.org'], subject: 'x' })).rejects.toMatchObject({ code: 'INVALID_INPUT', message: 'body or html is required.' });
+    await expect(sendEmail(deps, user, { to: ['b@y.org'], subject: 'x', html: '  ' })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    expect(sendsSince(db, user.id, 0).count).toBe(0);
+  });
+
+  it('sends sanitized HTML with a plain-text alternative derived from it', async () => {
+    const { user, deps, sent } = setup();
+    await sendEmail(deps, user, {
+      to: ['b@y.org'],
+      subject: 'Report',
+      html: '<h1>Report</h1><p>See <a href="https://x.org/r">the numbers</a>.</p><img src="https://t.example/p.gif"><script>x()</script>',
+    });
+    const parsed = await simpleParser(sent[0].raw);
+    expect(parsed.html).toContain('<h1>Report</h1>');
+    expect(parsed.html).not.toMatch(/t\.example|script/);
+    expect(parsed.text).toContain('REPORT');
+    expect(parsed.text).toContain('the numbers [https://x.org/r]');
+  });
+
+  it('keeps an explicit plain-text body next to the HTML', async () => {
+    const { user, deps, sent } = setup();
+    await sendEmail(deps, user, { to: ['b@y.org'], subject: 'Hi', body: 'Plain version', html: '<p>HTML version</p>' });
+    const parsed = await simpleParser(sent[0].raw);
+    expect(parsed.text?.trim()).toBe('Plain version');
+    expect(parsed.html).toContain('<p>HTML version</p>');
+  });
 });

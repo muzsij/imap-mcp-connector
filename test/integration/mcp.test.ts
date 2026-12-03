@@ -99,6 +99,23 @@ describe('MCP endpoint', () => {
     expect(draft.isError).toBeFalsy();
     expect(await findUid(imap, 'Drafts', 'Draft via MCP')).toBeGreaterThan(0);
 
+    const htmlDraft = await client.callTool({
+      name: 'create_draft',
+      arguments: { to: ['x@test.local'], subject: 'HTML draft via MCP', html: '<p>Hello <b>there</b></p><img src="https://t.example/p.gif">' },
+    });
+    expect(htmlDraft.isError).toBeFalsy();
+    const htmlUid = await findUid(imap, 'Drafts', 'HTML draft via MCP');
+    const lock = await imap.getMailboxLock('Drafts');
+    try {
+      const fetched = await imap.fetchOne(String(htmlUid), { uid: true, source: true }, { uid: true });
+      const src = String(fetched && fetched.source);
+      expect(src).toMatch(/multipart\/alternative/i);
+      expect(src).toContain('<b>there</b>');
+      expect(src).not.toContain('t.example');
+    } finally {
+      lock.release();
+    }
+
     // Each MCP request builds a fresh server for the user's *current* level, so a downgrade
     // removes the tool immediately; the SDK reports the call as an error (thrown or isError).
     setPermissionLevel(ctx.deps.db, user.id, 'read');

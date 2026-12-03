@@ -10,7 +10,10 @@ export interface ComposeInput {
   cc: string[];
   bcc: string[];
   subject: string;
+  /** Plain-text part; always present, also when an HTML part is sent alongside it. */
   body: string;
+  /** Already sanitized HTML part (see sanitizeEmailHtml). */
+  html?: string;
   messageId: string;
   date: Date;
   inReplyTo?: string;
@@ -42,6 +45,7 @@ export async function buildMime(input: ComposeInput, opts: { keepBcc: boolean })
     bcc: input.bcc,
     subject: input.subject,
     text: input.body,
+    html: input.html,
     messageId: input.messageId,
     date: input.date,
     inReplyTo: input.inReplyTo,

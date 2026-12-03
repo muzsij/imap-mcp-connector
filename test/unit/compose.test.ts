@@ -32,6 +32,19 @@ describe('buildMime', () => {
     expect(bcc?.text).toContain('secret@z.org');
   });
 
+  it('builds multipart/alternative with text and HTML parts when html is given', async () => {
+    const raw = await buildMime({ ...input, body: 'Hello', html: '<p><b>Hello</b></p>' }, { keepBcc: false });
+    expect(raw.toString()).toMatch(/Content-Type: multipart\/alternative/i);
+    const parsed = await simpleParser(raw);
+    expect(parsed.text?.trim()).toBe('Hello');
+    expect(parsed.html).toContain('<p><b>Hello</b></p>');
+  });
+
+  it('builds a single text/plain part without html', async () => {
+    const raw = await buildMime(input, { keepBcc: false });
+    expect(raw.toString()).not.toMatch(/multipart\/alternative|text\/html/i);
+  });
+
   it('rejects CR or LF in header fields', async () => {
     await expect(buildMime({ ...input, subject: 'Hi\r\nBcc: evil@z.org' }, { keepBcc: false })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
     await expect(buildMime({ ...input, to: ['bob@y.org\nBcc: evil@z.org'] }, { keepBcc: false })).rejects.toMatchObject({ code: 'INVALID_INPUT' });

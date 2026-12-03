@@ -5,7 +5,8 @@ import type { Db } from '../db/index.js';
 import type { User } from '../db/users.js';
 import { buildMime, loadReplySource, type ComposeInput } from './compose.js';
 import { MailError, toMailError } from './errors.js';
-import { buildReplyHeaders } from './format.js';
+import { buildReplyHeaders, htmlToText } from './format.js';
+import { sanitizeEmailHtml } from './html.js';
 import { appendToRole } from './ops/actions.js';
 import type { PinnedAddresses } from '../guard.js';
 import { runGuard, type MailPool } from './pool.js';
@@ -18,7 +19,10 @@ export interface ComposeRequest {
   cc?: string[];
   bcc?: string[];
   subject?: string;
-  body: string;
+  /** Plain-text body. Optional when html is given: then it is derived from the HTML. */
+  body?: string;
+  /** HTML body, sanitized before use. */
+  html?: string;
   replyToUid?: number;
   replyToFolder?: string;
 }
@@ -36,6 +40,9 @@ export interface OutgoingDeps {
 }
 
 async function prepare(deps: OutgoingDeps, user: User, req: ComposeRequest, now: number): Promise<ComposeInput> {
+  const html = req.html?.trim() ? sanitizeEmailHtml(req.html) : undefined;
+  if (req.body === undefined && html === undefined) throw new MailError('INVALID_INPUT', 'body or html is required.');
+  const body = req.body ?? htmlToText(html!);
   const reply =
     req.replyToUid !== undefined
       ? buildReplyHeaders(await deps.pool.withImap(user, (c) => loadReplySource(c, req.replyToFolder ?? 'INBOX', req.replyToUid!)))
@@ -49,7 +56,8 @@ async function prepare(deps: OutgoingDeps, user: User, req: ComposeRequest, now:
     cc: req.cc ?? [],
     bcc: req.bcc ?? [],
     subject,
-    body: req.body,
+    body,
+    html,
     messageId: `<${randomUUID()}@${domain}>`,
     date: new Date(now),
     inReplyTo: reply?.inReplyTo,
